@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riduci PDF</title>
+<meta name="description" content="Riduci il peso di un PDF direttamente nel browser: il file non viene caricato su nessun server.">
+<style>
+:root{
+  --bg:#f5f5f7; --surface:#fff; --text:#1d1d1f; --text-2:#515154; --muted:#86868b;
+  --line:rgba(29,29,31,.1); --line-2:rgba(29,29,31,.16);
+  --ink:#0a6e5c; --ink-hover:#085a4b; --tint:#e7f3f0;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+main{max-width:720px;margin:0 auto;padding:64px 24px 96px}
+h1{font-size:40px;line-height:1.1;font-weight:600;letter-spacing:-.02em;margin:0 0 12px}
+.lead{font-size:19px;color:var(--text-2);margin:0 0 8px}
+.private{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;margin:0 0 32px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:180px;padding:24px;
+  background:var(--surface);border:1.5px dashed var(--line-2);border-radius:16px;text-align:center;cursor:pointer;
+  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.drop:hover,.drop.over{border-color:var(--ink);background:var(--tint)}
+.drop svg{color:var(--muted)}
+.drop b{font-weight:500}
+.drop span{color:var(--muted);font-size:14px}
+.file{display:none;align-items:center;gap:12px;background:var(--surface);border-radius:16px;padding:16px 20px;box-shadow:0 0 0 1px var(--line)}
+.file .name{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.file .size{color:var(--muted);font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums}
+.link{border:0;background:none;color:var(--ink);cursor:pointer;font:inherit;padding:4px}
+.link:hover{text-decoration:underline}
+
+h2{font-size:15px;font-weight:500;color:var(--text-2);margin:32px 0 12px}
+.modes{display:grid;gap:12px}
+.mode{display:grid;grid-template-columns:20px 1fr auto;gap:4px 12px;align-items:start;background:var(--surface);border-radius:14px;padding:16px 20px;
+  box-shadow:0 0 0 1px var(--line);cursor:pointer;transition:box-shadow .15s var(--ease)}
+.mode:hover{box-shadow:0 0 0 1px var(--line-2)}
+.mode:has(input:checked){box-shadow:0 0 0 2px var(--ink)}
+.mode input{margin:4px 0 0;accent-color:var(--ink)}
+.mode .t{font-weight:500}
+.mode .d{grid-column:2/4;color:var(--text-2);font-size:14px}
+.mode .tag{font-size:13px;color:var(--muted);white-space:nowrap}
+
+.go{margin-top:24px;width:100%;height:48px;border:0;border-radius:12px;background:var(--ink);color:#fff;font:500 16px var(--sans);cursor:pointer;
+  transition:background-color .15s var(--ease),transform .1s var(--ease)}
+.go:hover{background:var(--ink-hover)}
+.go:active{transform:scale(.99)}
+.go:disabled{background:#c7c7cc;cursor:default;transform:none}
+
+.status{margin-top:24px;min-height:24px;color:var(--text-2)}
+.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:8px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s var(--ease)}
+.result{display:none;margin-top:24px;background:var(--surface);border-radius:16px;padding:20px;box-shadow:0 0 0 1px var(--line)}
+.result .nums{display:flex;align-items:baseline;gap:12px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.result .after{font-size:32px;font-weight:600;letter-spacing:-.01em}
+.result .before{color:var(--muted);text-decoration:line-through}
+.result .saved{color:var(--ink);font-weight:500}
+.result a{display:inline-flex;align-items:center;gap:8px;margin-top:16px;height:40px;padding:0 16px;border-radius:10px;background:var(--ink);color:#fff;text-decoration:none;font-weight:500}
+.result a:hover{background:var(--ink-hover)}
+.error{color:#b42318}
+footer{margin-top:64px;color:var(--muted);font-size:13px}
+footer a{color:inherit}
+@media (max-width:560px){main{padding-top:40px}h1{font-size:32px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Riduci PDF</h1>
+  <p class="lead">Alleggerisci un PDF scegliendo quanto vuoi comprimerlo</p>
+  <p class="private">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    Il file resta sul tuo computer: viene elaborato nel browser, senza caricarlo su nessun server
+  </p>
+
+  <label class="drop" id="drop">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>
+    <b>Trascina qui il PDF</b>
+    <span>oppure clicca per sceglierlo</span>
+    <input id="input" type="file" accept="application/pdf,.pdf" hidden>
+  </label>
+  <div class="file" id="file">
+    <span class="name" id="fname"></span><span class="size" id="fsize"></span>
+    <button class="link" id="change">Cambia</button>
+  </div>
+
+  <h2>Quanto ridurlo</h2>
+  <div class="modes">
+    <label class="mode"><input type="radio" name="mode" value="lossless" checked>
+      <span class="t">Senza perdita</span><span class="tag">identico all'originale</span>
+      <span class="d">Comprime i dati senza toccare nulla. Va bene anche per la stampa in tipografia</span></label>
+    <label class="mode"><input type="radio" name="mode" value="screen">
+      <span class="t">Schermo</span><span class="tag">differenza minima</span>
+      <span class="d">Ricomprime le foto e toglie il profilo colore di stampa. Testo e grafica restano vettoriali</span></label>
+    <label class="mode"><input type="radio" name="mode" value="email">
+      <span class="t">Email</span><span class="tag">il più leggero</span>
+      <span class="d">Ogni pagina diventa un'immagine a 150 dpi. Si legge bene, ma il testo non si può più selezionare</span></label>
+  </div>
+
+  <button class="go" id="go" disabled>Riduci il PDF</button>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="bar" id="bar"><i></i></div>
+  <div class="result" id="result">
+    <div class="nums"><span class="after" id="after"></span><span class="before" id="before"></span><span class="saved" id="saved"></span></div>
+    <a id="dl" download>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>
+      Scarica il PDF ridotto</a>
+  </div>
+
+  <footer>Basato su <a href="https://mupdf.com">MuPDF</a> · Codice sorgente su <a href="https://github.com/" id="src">GitHub</a> (AGPL-3.0)</footer>
+</main>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const mb = n => (n / 1e6).toLocaleString("it-IT", { maximumFractionDigits: n < 1e6 ? 2 : 1 }) + " MB"; // decimal MB, as Finder shows
+const LABEL = { lossless: "senza perdita", screen: "schermo", email: "email" };
+let file = null, worker = null, ready = false, busy = false, pending = false, url = null;
+
+// the worker loads MuPDF (about 3,5 MB compressed) once, then handles each file
+function startWorker() {
+  worker = new Worker("worker.js", { type: "module" });
+  worker.onmessage = ({ data }) => {
+    if (data.type === "ready") { ready = true; refresh(); if (pending) { pending = false; start(); } }
+    if (data.type === "progress") $("bar").firstElementChild.style.width = (data.p * 100).toFixed(0) + "%";
+    if (data.type === "done") finish(new Blob([data.out], { type: "application/pdf" }));
+    if (data.type === "error") fail(data.message);
+  };
+  worker.onerror = () => fail("Non riesco a caricare il motore PDF. Controlla la connessione e ricarica la pagina");
+}
+startWorker();
+
+function refresh() {
+  $("go").disabled = !file || busy;
+  if (!busy && !$("status").querySelector(".error")) $("status").textContent = file && !ready ? "Preparo il motore PDF…" : "";
+}
+function pick(f) {
+  if (!f) return;
+  if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) { $("status").innerHTML = '<span class="error">Scegli un file PDF</span>'; return; }
+  $("status").textContent = "";
+  file = f; $("drop").style.display = "none"; $("file").style.display = "flex";
+  $("fname").textContent = f.name; $("fsize").textContent = mb(f.size);
+  $("result").style.display = "none"; refresh();
+}
+$("input").onchange = e => pick(e.target.files[0]);
+$("change").onclick = () => $("input").click();
+const drop = $("drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => pick(e.dataTransfer.files[0]));
+document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { $("result").style.display = "none"; });
+
+$("go").onclick = () => start();
+async function start() {
+  if (!ready) { pending = true; $("status").textContent = "Preparo il motore PDF, parto appena è pronto…"; return; }
+  busy = true; $("status").textContent = ""; refresh();
+  $("result").style.display = "none";
+  $("status").textContent = "Riduco " + file.name + "…";
+  $("bar").style.display = "block"; $("bar").firstElementChild.style.width = "0";
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  worker.postMessage({ bytes, mode: document.querySelector('input[name=mode]:checked').value }, [bytes.buffer]);
+}
+
+function finish(blob) {
+  busy = false; $("bar").style.display = "none"; $("status").textContent = "";
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(blob);
+  $("dl").href = url;
+  $("dl").download = file.name.replace(/\.pdf$/i, "") + " - " + LABEL[mode] + ".pdf";
+  $("after").textContent = mb(blob.size);
+  $("before").textContent = mb(file.size);
+  const pct = Math.round((1 - blob.size / file.size) * 100);
+  $("saved").textContent = pct > 0 ? "−" + pct + " %" : "nessun risparmio: il file era già compresso";
+  $("result").style.display = "block";
+  refresh();
+}
+function fail(msg) {
+  busy = false; $("bar").style.display = "none";
+  $("status").innerHTML = '<span class="error"></span>'; $("status").firstChild.textContent = msg;
+  // a crashed WASM instance is unusable: start a fresh worker
+  worker.terminate(); ready = false; startWorker(); refresh();
+}
+</script>
+</body>
+</html>
