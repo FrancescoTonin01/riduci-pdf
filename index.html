@@ -17,6 +17,7 @@
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--paper);color:var(--ink);font:500 16px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
 main{max-width:1040px;margin:0 auto;padding:56px 24px 80px}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
@@ -59,6 +60,8 @@ h2{font-size:22px;font-weight:800;margin:48px 0 20px}
 .card .pct{font-size:44px;font-weight:900;letter-spacing:-.03em;line-height:1}
 .card .pct.est{color:var(--muted)}
 .card .size{font-family:var(--mono);font-size:14px;color:var(--ink-2);text-align:right}
+.card.already{max-width:640px}
+.card.already h3{font-size:24px}
 .card .bar{height:12px;border:2px solid var(--ink);border-radius:4px;background:var(--white);overflow:hidden;display:none}
 .card .bar i{display:block;height:100%;width:0;background:var(--c);border-right:2px solid var(--ink);transition:width .2s var(--ease)}
 .card.working .bar{display:block}
@@ -106,6 +109,13 @@ footer a{color:inherit}
 
   <h2>Quanto ridurlo</h2>
   <div class="modes" id="modes"></div>
+  <section class="card already" id="already" hidden style="--c:var(--green)">
+    <div class="head">
+      <span class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+      <h3>Questo file è già ridotto al massimo</h3>
+    </div>
+    <p class="desc" id="alreadyText"></p>
+  </section>
 
   <footer>Basato su <a href="https://mupdf.com">MuPDF</a> · Codice su <a href="https://github.com/FrancescoTonin01/riduci-pdf">GitHub</a> (AGPL-3.0) · Le stime vengono da prove su listini esportati da CorelDRAW</footer>
 </main>
@@ -142,8 +152,11 @@ const MODES = [
 ];
 const LABEL = { lossless: "senza perdita", screen: "leggero", email: "email" };
 const $ = id => document.getElementById(id);
-const mb = n => (n / 1e6).toLocaleString("it-IT", { maximumFractionDigits: n < 1e6 ? 2 : 1 }) + " MB"; // decimal MB, as Finder shows
+// decimal units, as Finder shows
+const mb = n => n < 1e3 ? n + " byte" : n < 1e6 ? Math.round(n / 1e3) + " KB" : (n / 1e6).toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " MB";
 const cards = {};
+let results = {}; // mode -> bytes saved, or null if it failed
+const worth = saved => saved > Math.max(file.size * 0.01, 10000); // under 1 % or 10 KB is not worth a new file
 
 for (const m of MODES) {
   const el = $("cardTpl").content.firstElementChild.cloneNode(true);
@@ -171,7 +184,7 @@ function startWorker() {
     if (d.type === "start") { c.classList.add("working"); note(c, "Riduco…"); }
     if (d.type === "progress") c.querySelector(".bar i").style.width = (d.p * 100).toFixed(0) + "%";
     if (d.type === "done") done(d.mode, new Blob([d.out], { type: "application/pdf" }));
-    if (d.type === "error") { c.classList.remove("working"); c.classList.add("err"); note(c, d.message); }
+    if (d.type === "error") { c.classList.remove("working"); c.classList.add("err"); note(c, d.message); results[d.mode] = null; checkAll(); }
   };
   worker.onerror = () => {
     MODES.forEach(m => { if (!urls[m.id]) { cards[m.id].classList.add("err"); note(cards[m.id], "Il motore PDF non si è avviato: ricarica la pagina"); } });
@@ -189,6 +202,8 @@ function pick(f) {
   $("dropSmall").textContent = mb(f.size) + " · trascina un altro file per cambiarlo";
   $("pickBtn").textContent = "Cambia file";
   runId++;
+  results = {};
+  $("modes").hidden = false; $("already").hidden = true;
   for (const m of MODES) {
     const c = cards[m.id];
     if (urls[m.id]) { URL.revokeObjectURL(urls[m.id]); delete urls[m.id]; }
@@ -226,6 +241,17 @@ function done(mode, blob) {
   a.href = urls[mode];
   a.download = file.name.replace(/\.pdf$/i, "") + " - " + LABEL[mode] + ".pdf";
   a.setAttribute("aria-disabled", "false");
+  results[mode] = file.size - blob.size;
+  checkAll();
+}
+
+// when no version is meaningfully smaller, one message replaces the three cards
+function checkAll() {
+  if (Object.keys(results).length < MODES.length) return;
+  const ok = Object.values(results).filter(v => v !== null);
+  if (!ok.length || ok.some(worth)) return;
+  $("alreadyText").textContent = `${file.name} pesa ${mb(file.size)} ed è già compresso bene: nessuna riduzione lo alleggerisce in modo utile. Puoi usarlo così com'è`;
+  $("modes").hidden = true; $("already").hidden = false;
 }
 
 $("input").onchange = e => { pick(e.target.files[0]); e.target.value = ""; };
